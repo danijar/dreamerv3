@@ -58,21 +58,21 @@ class RSSM(nj.Module):
     return jax.tree.map(
         lambda x: x[:, -nlast:].reshape((B * nlast, *x.shape[2:])), entries)
 
-  def observe(self, carry, tokens, action, reset, training, single=False):
+  def observe(self, carry, tokens, action, reset, training, single=False, eval=False):
     carry, tokens, action = nn.cast((carry, tokens, action))
     if single:
       carry, (entry, feat) = self._observe(
-          carry, tokens, action, reset, training)
+          carry, tokens, action, reset, training, eval=eval)
       return carry, entry, feat
     else:
       unroll = jax.tree.leaves(tokens)[0].shape[1] if self.unroll else 1
       carry, (entries, feat) = nj.scan(
           lambda carry, inputs: self._observe(
-              carry, *inputs, training),
+              carry, *inputs, training, eval=eval),
           carry, (tokens, action, reset), unroll=unroll, axis=1)
       return carry, entries, feat
 
-  def _observe(self, carry, tokens, action, reset, training):
+  def _observe(self, carry, tokens, action, reset, training, eval=False):
     deter, stoch, action = nn.mask(
         (carry['deter'], carry['stoch'], action), ~reset)
     action = nn.DictConcat(self.act_space, 1)(action)
@@ -84,7 +84,8 @@ class RSSM(nj.Module):
       x = self.sub(f'obs{i}', nn.Linear, self.hidden, **self.kw)(x)
       x = nn.act(self.act)(self.sub(f'obs{i}norm', nn.Norm, self.norm)(x))
     logit = self._logit('obslogit', x)
-    stoch = nn.cast(self._dist(logit).sample(seed=nj.seed()))
+    dist = self._dist(logit)
+    stoch = nn.cast(dist.pred() if eval else dist.sample(seed=nj.seed()))
     carry = dict(deter=deter, stoch=stoch)
     feat = dict(deter=deter, stoch=stoch, logit=logit)
     entry = dict(deter=deter, stoch=stoch)
