@@ -1,3 +1,7 @@
+# Emergent Emotions Evaluation for DreamerV3 - Cameron Kilgore
+
+# DreamerV3 Details below:
+
 # Mastering Diverse Domains through World Models
 
 A reimplementation of [DreamerV3][paper], a scalable and general reinforcement
